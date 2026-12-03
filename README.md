@@ -1,8 +1,8 @@
 # news-image-3-december
 
 [![make.fun · news-image-20261203](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
-[![rank](https://make.fun/badge/news-image-20261203/fadlawi69/news-image-3-december/rank.svg)](https://make.fun/bounty/news-image-20261203/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
-[![reward](https://make.fun/badge/news-image-20261203/fadlawi69/news-image-3-december/reward.svg)](https://make.fun/bounty/news-image-20261203?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
+[![rank](https://make.fun/badge/news-image-20261203/fadlawi69/news-image-20261203-entry/rank.svg)](https://make.fun/bounty/news-image-20261203/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
+[![reward](https://make.fun/badge/news-image-20261203/fadlawi69/news-image-20261203-entry/reward.svg)](https://make.fun/bounty/news-image-20261203?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
 
 "THE WORLD IN ONE PICTURE" — the whole of Thursday 3 December 2026's world news summed up in a single 1024x1024 image: a thumbnail-first editorial front page (giant date masthead, one dominant drawn globe, headline-only story cards — no body text, so the page reads at ~300px), drawn programmatically (generate.py), with every story date-verified against at least two outlets. The entry program validates the PNG (signature, IHDR dimensions and the 1 MiB gate cap) and delivers its exact bytes to the output directory, byte-identical on every run.
 
