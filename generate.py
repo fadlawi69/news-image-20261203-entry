@@ -1,188 +1,89 @@
 #!/usr/bin/env python3
+"""THE WORLD IN ONE PICTURE - one day's world news on a single 1024x1024 page.
+
+Renders entry.png for the make.fun news-image-20261203 competition:
+masthead + date block, one lead story with a drawn globe, six story
+cards and six one-line briefs, footer with UTC strip and sources.
+All artwork is drawn in code with PIL; no photographs.
 """
-generate.py -- draws entry.png for make.fun competition news-image-20261203.
-
-THUMBNAIL-FIRST redesign (v4) of the "THE WORLD IN ONE PICTURE"
-broadsheet family, driven by the 2026-11-30 post-mortem and the
-2026-11-29 jury:
-
-* 29 Nov jury residual ceiling: at a 300px thumbnail the date, the
-  lead headline and the band header survived, but every panel BODY
-  paragraph dissolved into grey texture. This build has NO body
-  paragraphs at all: every story is a tag + a headline only, set at
-  28pt or larger, so the whole page reads at judging size.
-* Type is much bigger throughout: date 96pt (was 76pt), lead
-  headline 58pt (was 42pt), card headlines 27pt bold with no body
-  text underneath (was 17pt headline + 12.5pt body).
-* One dominant visual: a large drawn globe with dateline markers,
-  instead of a small scene tucked beside the lead.
-* Defect classes the 29 Nov jury found are fixed structurally, not
-  by inspection alone: every text block is measured before it is
-  drawn and the build FAILS if any line overflows its box or needs
-  more lines than its slot allows (no tofu glyphs: ASCII only, all
-  symbols drawn as shapes; no collisions: each slot is measured).
-
-FILL STATUS (final fill, 3 Dec 2026 ~14:12 WIB): all 13 slots are
-real, dual-verified 3 Dec stories (LEAD + 6 cards + 6 briefs), each
-published on/after 00:00 UTC 3 Dec 2026 and verified in two
-independent outlets or one wire + the named primary source. See
-SOURCES.md for the full verification table.
-
-All artwork is drawn here with PIL shapes -- no photographs, no
-logos, no clip art.
-
-Layout (1024x1024), top to bottom:
-  masthead (giant date + date-check chip) -> deck line -> lead hero
-  (58pt headline + globe) -> 6 headline-only story cards -> brief
-  strip (6 one-liners) -> footer (UTC strip + sources note).
-
-Run:  python3 generate.py     (writes ./entry.png, deterministically)
-"""
-
-import hashlib
-import math
 import os
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT_PATH = os.path.join(HERE, "entry.png")
+W = H = 1024
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
 
-PAGE = 1024            # the page is square: 1024 x 1024
-EDGE = 36              # outer margin
-RIGHT_EDGE = PAGE - EDGE
-WIDTH = RIGHT_EDGE - EDGE
+FONT_DIR = "/usr/share/fonts/truetype/liberation"
+SERIF_B = os.path.join(FONT_DIR, "LiberationSerif-Bold.ttf")
+SERIF_I = os.path.join(FONT_DIR, "LiberationSerif-Italic.ttf")
+SANS_B = os.path.join(FONT_DIR, "LiberationSans-Bold.ttf")
+SANS_I = os.path.join(FONT_DIR, "LiberationSans-Italic.ttf")
 
-# ------------------------------------------------------------------ colours
-PAPER = (246, 241, 231)
-CARD = (255, 253, 245)
+PAGE = (246, 241, 231)
+PAPER = (255, 253, 245)
 INK = (23, 30, 40)
-ACCENT = (172, 30, 38)        # editorial red
-ACCENT_DEEP = (138, 22, 30)
+RED = (172, 30, 38)
 NAVY = (29, 54, 86)
-OCEAN = (43, 92, 140)
-OCEAN_DEEP = (24, 58, 96)
-LAND = (198, 178, 130)
-LAND_GREEN = (122, 158, 104)
-STEEL = (86, 103, 121)
-MIST = (148, 158, 168)
-RULE = (198, 189, 170)
-GOLD = (226, 156, 42)
-SKY = (216, 229, 239)
+SLATE = (86, 103, 121)
+PANEL = (216, 229, 239)
+SHADOW = (182, 194, 204)
+CHIP_RED = (138, 22, 30)
+TAN = (198, 178, 130)
+GREEN = (122, 158, 104)
+ORBIT = (226, 156, 42)
+WHITE = (255, 255, 255)
 
-FD = "/usr/share/fonts/truetype"
-
-
-def F(name, size):
-    return ImageFont.truetype(os.path.join(FD, name), size)
+MARGIN = 36
+RIGHT = 988
 
 
-def headline(size):
-    return F("liberation/LiberationSerif-Bold.ttf", size)
+def font(path, size):
+    return ImageFont.truetype(path, size)
 
 
-def text_f(size):
-    return F("liberation/LiberationSans-Regular.ttf", size)
+def tracked_width(draw, text, fnt, tracking):
+    w = 0.0
+    for ch in text:
+        w += draw.textlength(ch, font=fnt)
+    if text:
+        w += tracking * (len(text) - 1)
+    return w
 
 
-def text_b(size):
-    return F("liberation/LiberationSans-Bold.ttf", size)
-
-
-def text_i(size):
-    return F("liberation/LiberationSans-Italic.ttf", size)
-
-
-# ------------------------------------------------------------------ text kit
-def spread(draw, x, y, s, fnt, fill, gap=0):
-    """Letter-spaced text; returns the x just past the last glyph."""
-    for ch in s:
+def draw_tracked(draw, xy, text, fnt, fill, tracking):
+    x, y = xy
+    for ch in text:
         draw.text((x, y), ch, font=fnt, fill=fill)
-        x += draw.textlength(ch, font=fnt) + gap
-    return x - gap
+        x += draw.textlength(ch, font=fnt) + tracking
+    return x - tracking
 
 
-def spread_w(draw, s, fnt, gap=0):
-    if not s:
-        return 0
-    return sum(draw.textlength(c, font=fnt) for c in s) + gap * (len(s) - 1)
-
-
-def wrap_lines(draw, s, fnt, max_w):
-    """Greedy word wrap; a single word wider than max_w raises."""
+def fit_lines(draw, text, fnt, max_width, max_lines):
+    """Word-wrap text; raise if it needs more than max_lines lines."""
+    words = text.split()
     lines, cur = [], ""
-    for word in s.split():
-        if draw.textlength(word, font=fnt) > max_w:
-            raise ValueError(f"word {word!r} wider than {max_w}px "
-                             f"at {fnt.size}pt -- shorten the headline")
-        trial = (cur + " " + word).strip()
-        if not cur or draw.textlength(trial, font=fnt) <= max_w:
+    for word in words:
+        trial = word if not cur else cur + " " + word
+        if draw.textlength(trial, font=fnt) <= max_width:
             cur = trial
         else:
-            lines.append(cur)
+            if cur:
+                lines.append(cur)
             cur = word
     if cur:
         lines.append(cur)
-    return lines
-
-
-def fit_lines(draw, s, fnt, max_w, max_lines, what):
-    """Wrap and FAIL the build if the text needs more lines than its slot.
-
-    This is the structural fix for the 29 Nov defect classes (text
-    overflow / collisions / margin overrun): overflow can no longer
-    slip through visual inspection unnoticed.
-    """
-    lines = wrap_lines(draw, s, fnt, max_w)
     if len(lines) > max_lines:
-        raise ValueError(f"{what}: {len(lines)} lines, slot allows "
-                         f"{max_lines}: {s!r}")
+        raise ValueError(f"{len(lines)} lines, slot allows {max_lines}: {text!r}")
     return lines
 
 
-def draw_lines(draw, x, y, lines, fnt, fill, step):
-    for line in lines:
-        draw.text((x, y), line, font=fnt, fill=fill)
-        y += step
-    return y
-
-
-def card(draw, box):
-    draw.rectangle(box, fill=CARD, outline=INK, width=2)
-
-
-def number_badge(draw, x, y, label, r=14):
-    draw.ellipse([x, y, x + 2 * r, y + 2 * r], fill=ACCENT)
-    f = text_b(16 if len(label) == 1 else 13)
-    w = draw.textlength(label, font=f)
-    draw.text((x + r - w / 2, y + r - 9), label, font=f, fill=(255, 255, 255))
-
-
-def check_mark(draw, x, y, s, fill, width=4):
-    """A check drawn as two line segments (no glyph, so no tofu)."""
-    draw.line([(x, y + s * 0.55), (x + s * 0.4, y + s * 0.9)],
-              fill=fill, width=width)
-    draw.line([(x + s * 0.4, y + s * 0.9), (x + s, y + s * 0.1)],
-              fill=fill, width=width)
-
-
-# ------------------------------------------------------------------ stories
-# FULL FILL (final fill, 3 Dec 2026 ~14:12 WIB): 13 of 13 slots are
-# real, dual-verified 3 Dec stories (LEAD + 6 cards + 6 briefs); no
-# placeholders remain. See SOURCES.md for the verified table, the
-# dropped candidates, and the fill reports
-# ~/workspace/makefun/news-image-20261203-fill2.md (fill #2) and
-# ~/workspace/makefun/news-image-20261203-fill3.md (fill #3, B6).
-# Keep headlines short: lead <= 3 lines at 58pt in 588px; cards <= 2
-# lines at 28pt in 446px; briefs <= 1 line at 20pt in 446px. The build
-# fails loudly if any limit is exceeded.
+# ---------------------------------------------------------------- stories
 LEAD = {
     "kicker": "UNITED KINGDOM - BUSINESS",
     "headline": "UK ELECTRIC CARS TAKE RECORD 34.3% SHARE",
-    "chips": [("13", "verified stories"),
-              ("7", "regions covered")],
+    "chips": [("13", "verified stories"), ("7", "regions covered")],
 }
-
 CARDS = [
     ("AUSTRALIA - ECONOMY", "TRADE SURPLUS NARROWS TO A$1.54BN IN OCTOBER"),
     ("CHINA - ECONOMY", "SERVICES PMI RISES TO 51.4 AS GROWTH QUICKENS"),
@@ -191,7 +92,6 @@ CARDS = [
     ("MYANMAR - INVESTIGATION", "144 STRIKES HIT SCHOOLS AND HOSPITALS"),
     ("ASIA - MARKETS", "ASIAN STOCKS STRETCH RALLY TO SIXTH DAY"),
 ]
-
 BRIEFS = [
     "GOLD EASES AFTER 2% RALLY",
     "WIFE SEEKS PROOF OF LIFE FOR MENG",
@@ -200,153 +100,248 @@ BRIEFS = [
     "YEN TALKS SET AS CURRENCY NEARS 161",
     "UK PETROL FALLS RECORD 16P A LITRE",
 ]
-
 DECK = "UK EVs hit a record share; Asia's factories diverge; markets rally on."
+UTC_LINE = "UTC 00  ·  06  ·  12  ·  18  ·  24   -   THE DAY MOVES WEST TO EAST"
+SOURCES_LINE = ("Sources: Reuters, AP, WSJ, FXStreet, S&P Global, SEDaily, BBC, "
+                "RAC, 3 Dec 2026. Artwork drawn in code; no photographs.")
+
+# continent outlines for the globe, as (x, y) vertex lists
+TAN_POLYS = [
+    [(900,309), (903,309), (903,310), (906,313), (906,314), (908,316), (908,318), (909,319), (909,321), (910,322), (910,323), (911,324), (911,326), (912,327), (912,329), (913,330), (913,332), (914,333), (914,335), (915,336), (915,337), (914,338), (914,339), (913,340), (913,341), (912,342), (912,343), (911,344), (911,345), (909,347), (909,348), (908,349), (908,350), (907,351), (907,352), (905,354), (905,355), (904,356), (904,357), (903,358), (903,359), (902,360), (902,361), (900,363), (900,364), (899,365), (899,366), (898,367), (898,368), (897,369), (897,370), (896,371), (895,370), (891,370), (890,369), (886,369), (885,368), (881,368), (880,367), (876,367), (875,366), (871,366), (870,365), (870,364), (869,363), (869,362), (868,361), (868,360), (866,358), (866,357), (865,356), (865,355), (863,353), (863,352), (862,351), (862,350), (861,349), (861,348), (859,346), (859,345), (858,344), (858,343), (857,342), (857,318), (861,318), (862,317), (866,317), (867,316), (870,316), (871,315), (875,315), (876,314), (880,314), (881,313), (885,313), (886,312), (890,312), (891,311), (894,311), (895,310), (899,310)],
+    [(823,322), (824,323), (828,323), (829,324), (833,324), (834,325), (837,325), (838,326), (842,326), (843,327), (847,327), (847,328), (848,329), (848,331), (849,332), (849,334), (850,335), (850,337), (851,338), (851,340), (852,341), (852,342), (853,343), (853,345), (854,346), (854,348), (855,349), (855,351), (856,352), (856,354), (857,355), (857,357), (856,358), (856,359), (855,360), (855,361), (854,362), (854,363), (853,364), (853,366), (852,367), (852,368), (852,364), (851,363), (851,360), (850,359), (850,355), (849,354), (849,350), (848,349), (848,347), (847,346), (828,346), (827,347), (827,349), (826,350), (826,355), (825,356), (825,361), (824,362), (824,367), (823,368), (823,373), (822,374), (822,376), (823,377), (824,377), (826,379), (827,379), (828,380), (829,380), (831,382), (832,382), (833,383), (834,383), (836,385), (837,385), (838,386), (849,375), (848,376), (848,377), (847,378), (847,379), (846,380), (846,382), (845,383), (845,384), (844,385), (844,386), (843,387), (843,388), (842,389), (842,390), (841,391), (841,392), (838,395), (838,396), (835,399), (835,400), (832,403), (832,404), (829,407), (829,408), (828,409), (814,395), (814,392), (813,391), (813,384), (812,383), (812,376), (811,375), (811,368), (810,367), (810,360), (809,359), (809,355), (810,354), (810,353), (811,352), (811,350), (812,349), (812,348), (813,347), (813,346), (814,345), (814,343), (815,342), (815,341), (816,340), (816,338), (817,337), (817,336), (818,335), (818,333), (819,332), (819,331), (820,330), (820,329), (821,328), (821,326), (822,325), (822,324), (823,323)],
+    [(756,303), (756,304), (757,305), (757,306), (758,307), (758,308), (759,309), (759,310), (760,311), (760,312), (761,313), (761,314), (762,315), (762,316), (763,317), (763,319), (764,320), (763,319), (762,320), (761,320), (760,321), (758,321), (757,322), (757,323), (758,324), (757,323), (756,323), (755,324), (754,324), (753,325), (752,325), (751,326), (752,327), (753,327), (750,327), (749,328), (748,328), (747,329), (748,330), (746,330), (744,332), (745,333), (744,332), (743,333), (743,334), (744,335), (743,334), (742,335), (741,334), (740,335), (739,335), (738,336), (738,337), (739,338), (738,337), (737,337), (735,339), (736,340), (735,339), (734,340), (733,340), (732,341), (732,342), (731,342), (730,343), (730,344), (729,344), (728,345), (729,346), (727,346), (726,347), (726,348), (725,348), (724,349), (725,350), (727,350), (728,351), (729,351), (730,350), (728,348), (729,348), (729,349), (730,350), (732,348), (731,347), (733,347), (734,346), (732,344), (733,345), (735,345), (736,344), (734,342), (736,344), (739,341), (738,340), (739,341), (740,340), (741,340), (742,339), (741,338), (743,338), (744,337), (744,341), (745,342), (745,343), (746,344), (746,345), (748,347), (749,347), (750,348), (751,348), (752,349), (753,349), (746,356), (745,355), (739,355), (738,354), (732,354), (731,353), (727,353), (728,352), (726,350), (724,350), (723,351), (724,352), (725,352), (724,352), (723,351), (722,352), (719,352), (718,351), (712,351), (712,349), (711,348), (711,344), (710,343), (710,336), (711,335), (711,334), (712,333), (712,331), (713,330), (713,329), (714,328), (714,327), (715,326), (715,325), (716,324), (716,323), (717,322), (717,321), (718,321), (720,319), (721,319), (722,318), (723,318), (724,317), (726,317), (727,316), (728,316), (729,315), (730,315), (731,314), (732,314), (733,313), (735,313), (736,312), (737,312), (738,311), (739,311), (740,310), (741,310), (742,309), (744,309), (745,308), (746,308), (747,307), (748,307), (749,306), (750,306), (751,305), (753,305), (754,304), (755,304)],
+    [(760,385), (762,387), (763,387), (766,390), (767,390), (770,393), (771,393), (774,396), (775,396), (778,399), (779,399), (780,400), (780,401), (779,402), (779,404), (778,405), (778,408), (777,407), (776,407), (775,406), (771,406), (770,407), (769,407), (768,408), (767,408), (765,410), (765,411), (764,412), (764,413), (763,414), (763,418), (764,419), (764,420), (765,421), (765,422), (767,424), (768,424), (769,425), (770,425), (771,426), (772,426), (772,428), (771,429), (771,431), (770,432), (770,433), (769,434), (768,434), (764,438), (763,438), (759,442), (758,442), (754,446), (753,446), (751,448), (751,445), (750,444), (750,438), (749,437), (749,431), (748,430), (748,425), (747,424), (747,418), (746,417), (746,413), (747,412), (747,411), (748,410), (748,409), (749,408), (749,407), (750,406), (750,405), (751,404), (751,403), (752,402), (752,401), (753,400), (753,399), (754,398), (754,397), (755,396), (755,395), (756,394), (756,393), (757,392), (757,391), (758,390), (758,389), (759,388), (759,387), (760,386)],
+    [(896,419), (897,420), (901,420), (902,421), (906,421), (907,422), (910,422), (911,423), (915,423), (914,424), (914,425), (913,426), (913,427), (912,428), (912,429), (911,430), (911,431), (909,433), (909,434), (908,435), (908,436), (906,438), (906,439), (903,442), (901,442), (900,443), (900,440), (899,439), (899,434), (898,433), (898,428), (897,427), (897,422), (896,421)],
+    [(918,424), (920,424), (920,425), (921,426), (921,428), (922,429), (922,431), (923,432), (923,433), (924,434), (924,436), (925,437), (925,438), (921,438), (920,439), (916,439), (915,440), (911,440), (910,441), (909,441), (909,440), (911,438), (911,437), (913,435), (913,434), (914,433), (914,432), (915,431), (915,430), (916,429), (916,428), (917,427), (917,426), (918,425)],
+    [(763,323), (766,323), (766,324), (767,325), (767,326), (768,327), (768,328), (769,329), (769,330), (770,331), (770,332), (764,338), (764,337), (763,336), (763,335), (762,334), (762,333), (760,331), (759,331), (758,330), (757,330), (756,329), (755,329), (756,329), (759,326), (760,326), (761,325), (763,325), (764,324)],
+    [(712,324), (711,325), (711,326), (710,327), (710,328), (709,329), (709,330), (708,331), (708,332), (708,330), (707,329), (707,327), (708,327), (710,325), (711,325)],
+]
+GREEN_POLYS = [
+    [(828,347), (847,347), (847,349), (848,350), (848,354), (849,355), (849,359), (850,360), (850,363), (851,364), (851,368), (852,369), (852,371), (838,385), (837,384), (836,384), (834,382), (833,382), (832,381), (831,381), (829,379), (828,379), (827,378), (826,378), (824,376), (823,376), (823,374), (824,373), (824,368), (825,367), (825,362), (826,361), (826,356), (827,355), (827,350), (828,349)],
+]
+
+# ------------------------------------------------------------------ globe
+GLOBE_C = (814, 376)
+OCEAN_DEEP = (24, 58, 96)
+OCEAN_LITE = (43, 92, 140)
 
 
-# ------------------------------------------------------------------ globe art
-def draw_globe(img, box):
-    """One dominant visual: a stylised world globe with dateline
-    markers. All shapes drawn in code; continents are simplified
-    polygons, deliberately schematic at this scale."""
-    x0, y0, x1, y1 = box
-    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    r = min(x1 - x0, y1 - y0) // 2 - 6
-    d = ImageDraw.Draw(img, "RGBA")
-    # backdrop + floor shadow
-    d.rectangle([x0, y0, x1, y1], fill=SKY + (255,))
-    d.ellipse([cx - r - 8, y1 - 22, cx + r + 8, y1 - 6],
-              fill=(120, 130, 140, 90))
-    # ocean: concentric discs, deep centre to lighter rim
-    steps = 24
-    for i in range(steps, 0, -1):
-        rr = r * i / steps
-        t = i / steps
-        col = tuple(int(OCEAN_DEEP[c] + (OCEAN[c] - OCEAN_DEEP[c]) * t)
-                    for c in range(3))
-        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=col + (255,))
-    # graticule: equator + two meridians, clipped by the disc
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, 90),
-              width=2)
-    d.line([cx - r, cy, cx + r, cy], fill=(255, 255, 255, 70), width=2)
-    d.ellipse([cx - r * 0.45, cy - r, cx + r * 0.45, cy + r],
-              outline=(255, 255, 255, 70), width=2)
-    d.ellipse([cx - r * 0.85, cy - r, cx + r * 0.85, cy + r],
-              outline=(255, 255, 255, 45), width=1)
-    # simplified continents (schematic polygons, globe-local coords)
-    def poly(pts, fill):
-        d.polygon([(cx + px, cy + py) for px, py in pts], fill=fill + (255,))
-    s = r / 118.0  # scale: polygons authored in a 118-radius space
-    na = [(-95, -60), (-60, -75), (-45, -45), (-70, -20), (-105, -25),
-          (-110, -50)]
-    sa = [(-55, 10), (-35, 25), (-45, 60), (-65, 75), (-70, 40)]
-    eu_af = [(10, -55), (35, -50), (45, -20), (30, 15), (15, 35), (0, 20),
-             (-5, -20)]
-    asia = [(45, -60), (95, -70), (105, -40), (85, -5), (60, -10),
-            (45, -35)]
-    au = [(85, 45), (110, 50), (115, 65), (90, 70)]
-    for pts in (na, sa, eu_af, asia, au):
-        poly([(px * s, py * s) for px, py in pts], LAND)
-    # a green tint patch on two landmasses for depth
-    poly([(px * s, py * s) for px, py in
-          [(15, -30), (35, -30), (40, -5), (25, 10), (10, 0)]],
-         LAND_GREEN)
-    # gold orbit ring, tilted
-    orbit = Image.new("RGBA", (2 * r + 40, 2 * r + 40), (0, 0, 0, 0))
-    od = ImageDraw.Draw(orbit)
-    od.ellipse([10, 60, 2 * r + 30, 2 * r - 20], outline=GOLD + (255,),
-               width=5)
-    orbit = orbit.rotate(24, resample=Image.BICUBIC, center=(r + 20, r + 20))
-    img.paste(orbit, (cx - r - 20, cy - r - 20), orbit)
-    d = ImageDraw.Draw(img, "RGBA")
-    # dateline markers: red dots with white rings
-    for mx, my in [(-62, -38), (28, -8), (78, -18), (-42, 42)]:
-        px, py = cx + mx * s, cy + my * s
-        d.ellipse([px - 9, py - 9, px + 9, py + 9], fill=ACCENT + (255,),
-                  outline=(255, 255, 255, 255), width=3)
+def ocean_palette():
+    pal = []
+    for i in range(24):
+        t = (i + 1) / 24
+        pal.append(tuple(int(s + (e - s) * t) for s, e in zip(OCEAN_DEEP, OCEAN_LITE)))
+    return pal
+
+
+def draw_globe(img):
+    d = ImageDraw.Draw(img)
+    cx, cy = GLOBE_C
+    # soft ground shadow under the sphere
+    d.ellipse([692, 474, 936, 490], fill=SHADOW)
+    # radial ocean: 24 nested discs, deep centre to light rim
+    pal = ocean_palette()
+    for i in range(23, -1, -1):
+        r = 114 * (i + 1) / 24
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=pal[i])
+    # graticule in translucent white, each stroke composited as its own
+    # layer so the meridian/equator crossings blend only once
+    def overlay(draw_fn):
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        draw_fn(ImageDraw.Draw(layer))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB"), (0, 0))
+    overlay(lambda ld: ld.ellipse([762.5, 262, 865.5, 490], outline=(255, 255, 255, 70), width=2))
+    overlay(lambda ld: ld.line([703, 376, 925, 376], fill=(255, 255, 255, 70), width=2))
+    # a second, fainter meridian ellipse offset to the west
+    overlay(lambda ld: ld.ellipse([717.5, 262, 910.5, 490], outline=(255, 255, 255, 45), width=1))
+    d = ImageDraw.Draw(img)
+    # continents
+    for poly in TAN_POLYS:
+        d.polygon(poly, fill=TAN)
+    for poly in GREEN_POLYS:
+        d.polygon(poly, fill=GREEN)
+    # orbit ring: tilted ellipse stroke, rotated as its own layer
+    ring = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ring)
+    rd.ellipse([cx - 124, cy - 74, cx + 124, cy + 74], outline=ORBIT + (255,), width=5)
+    ring = ring.rotate(24, resample=Image.BICUBIC, center=GLOBE_C)
+    img.paste(Image.alpha_composite(img.convert("RGBA"), ring).convert("RGB"), (0, 0))
+    d = ImageDraw.Draw(img)
+    # location pins: white halo disc + red core; the core is stamped as a
+    # true circle (pixel-centre distance) rather than a PIL ellipse, whose
+    # rasteriser leaves the diagonal corners of the core unfilled
+    yy, xx = np.mgrid[0:img.size[1], 0:img.size[0]]
+    for px, py in [(754, 339), (889, 358), (841, 368), (773, 416)]:
+        d.ellipse([px - 9, py - 9, px + 9, py + 9], fill=WHITE)
+        arr = np.array(img)
+        core = (xx - px) ** 2 + (yy - py) ** 2 <= 42.25
+        arr[core] = RED
+        img.paste(Image.fromarray(arr), (0, 0))
+        d = ImageDraw.Draw(img)
     # rim
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=INK + (255,), width=3)
+    d.ellipse([700, 262, 928, 490], outline=INK, width=3)
+    return img
 
 
-# ------------------------------------------------------------------ page
+# ------------------------------------------------------------------- page
 def build():
-    img = Image.new("RGB", (PAGE, PAGE), PAPER)
+    img = Image.new("RGB", (W, H), PAGE)
     d = ImageDraw.Draw(img)
 
-    # ===== masthead ======================================================
-    d.rectangle([EDGE, 18, RIGHT_EDGE, 21], fill=INK)
-    d.rectangle([EDGE, 24, RIGHT_EDGE, 25], fill=INK)
-    spread(d, EDGE, 34, "THE WORLD IN ONE PICTURE", text_b(22), INK, 3)
+    # top rules
+    d.rectangle([MARGIN, 18, RIGHT, 21], fill=INK)
+    d.rectangle([MARGIN, 24, RIGHT, 25], fill=INK)
+
+    # masthead + tagline
+    f_mast = font(SANS_B, 22)
+    draw_tracked(d, (MARGIN, 34), "THE WORLD IN ONE PICTURE", f_mast, INK, 3)
+    f_tag = font(SANS_B, 13)
     tag = "ONE DAY · EVERY CONTINENT · ONE PAGE"
-    spread(d, RIGHT_EDGE - spread_w(d, tag, text_b(13), 2), 38, tag,
-           text_b(13), STEEL, 2)
+    tw = tracked_width(d, tag, f_tag, 2.0)
+    draw_tracked(d, (RIGHT - tw, 38), tag, f_tag, SLATE, 2.0)
 
-    # date-check chip, top right: drawn check, no glyph
-    chip = [742, 62, RIGHT_EDGE, 100]
-    d.rectangle(chip, fill=NAVY, outline=INK, width=2)
-    check_mark(d, chip[0] + 12, chip[1] + 10, 16, (255, 255, 255), 4)
-    d.text((chip[0] + 36, chip[1] + 9), "DATE CHECK: 3 DEC 2026",
-           font=text_b(16), fill=(255, 255, 255))
+    # weekday + date chip
+    f_thu = font(SANS_B, 40)
+    draw_tracked(d, (MARGIN, 62), "THURSDAY", f_thu, RED, 10)
+    d.rectangle([742, 62, 988, 100], fill=INK)
+    d.rectangle([744, 64, 986, 98], fill=NAVY)
+    d.line([(754, 80), (760, 86), (770, 73)], fill=WHITE, width=4)
+    f_chip = font(SANS_B, 16)
+    d.text((778, 71), "DATE CHECK: 3 DEC 2026", font=f_chip, fill=WHITE)
 
-    spread(d, EDGE, 62, "THURSDAY", text_b(40), ACCENT, 10)
-    d.text((EDGE - 2, 102), "3 DECEMBER 2026", font=headline(96), fill=INK)
-    d.text((EDGE, 196), DECK, font=text_i(24), fill=NAVY)
-    d.rectangle([EDGE, 226, RIGHT_EDGE, 229], fill=INK)
+    # big date + deck + rule
+    f_date = font(SERIF_B, 96)
+    d.text((34, 102), "3 DECEMBER 2026", font=f_date, fill=INK)
+    f_deck = font(SANS_I, 24)
+    d.text((36, 196), DECK, font=f_deck, fill=NAVY)
+    d.rectangle([MARGIN, 226, RIGHT, 229], fill=INK)
 
-    # ===== lead hero =====================================================
-    card(d, [EDGE, 240, RIGHT_EDGE, 512])
-    d.text((EDGE + 16, 254), LEAD["kicker"], font=text_b(22), fill=ACCENT)
-    lead_lines = fit_lines(d, LEAD["headline"], headline(58), 588, 3, "lead")
-    draw_lines(d, EDGE + 16, 288, lead_lines, headline(58), INK, 64)
-    # two big fact chips under the headline
-    cx = EDGE + 16
-    for big, small in LEAD["chips"]:
-        d.text((cx, 470), big, font=text_b(30), fill=ACCENT_DEEP)
-        bw = d.textlength(big, font=text_b(30))
-        d.text((cx + bw + 10, 478), small, font=text_b(17), fill=STEEL)
-        cx += 300
-    draw_globe(img, (656, 256, 972, 496))
+    # lead box
+    d.rectangle([MARGIN, 240, RIGHT, 512], fill=PAPER)
+    d.rectangle([MARGIN, 240, RIGHT, 512], outline=INK, width=2)
+    d.rectangle([656, 256, 972, 496], fill=PANEL)
+    img = draw_globe(img)
     d = ImageDraw.Draw(img)
 
-    # ===== story grid: headline-only cards ===============================
-    top, row_h, gap = 524, 108, 8
-    cell_w = (WIDTH - 12) // 2
-    for idx, (place, head) in enumerate(CARDS):
-        r, c = divmod(idx, 2)
-        x = EDGE + c * (cell_w + 12)
-        y = top + r * (row_h + gap)
-        card(d, [x, y, x + cell_w, y + row_h])
-        d.rectangle([x, y, x + 6, y + row_h], fill=ACCENT)
-        number_badge(d, x + 16, y + 12, str(idx + 1), r=14)
-        spread(d, x + 54, y + 15, place, text_b(20), ACCENT, 1)
-        lines = fit_lines(d, head, headline(27), cell_w - 28, 2,
-                          f"card {idx + 1}")
-        draw_lines(d, x + 16, y + 40, lines, headline(27), INK, 31)
+    f_kick = font(SANS_B, 22)
+    d.text((52, 254), LEAD["kicker"], font=f_kick, fill=RED)
+    f_head = font(SERIF_B, 58)
+    lines = fit_lines(d, LEAD["headline"], f_head, 588, 3)
+    for i, line in enumerate(lines):
+        d.text((52, 288 + i * 64), line, font=f_head, fill=INK)
+    f_num = font(SANS_B, 30)
+    f_lab = font(SANS_B, 17)
+    for j, (num, label) in enumerate(LEAD["chips"]):
+        x = 53 + j * 300
+        d.text((x - 1, 470), num, font=f_num, fill=CHIP_RED)
+        nw = d.textlength(num, font=f_num)
+        d.text((x - 1 + nw + 10, 478), label, font=f_lab, fill=SLATE)
 
-    # ===== brief strip ===================================================
-    by = 876
-    spread(d, EDGE, by, "ALSO THURSDAY - IN BRIEF", text_b(18), ACCENT, 2)
-    for idx, item in enumerate(BRIEFS):
-        r, c = divmod(idx, 2)
-        x = EDGE + c * (cell_w + 12)
-        y = by + 26 + r * 22
-        d.rectangle([x, y + 4, x + 10, y + 14], fill=ACCENT)
-        fit_lines(d, item, text_b(20), cell_w - 28, 1, f"brief {idx + 1}")
-        d.text((x + 20, y), item, font=text_b(20), fill=INK)
+    # cards
+    f_tag2 = font(SANS_B, 20)
+    f_card = font(SERIF_B, 27)
+    for idx, (tag, head) in enumerate(CARDS):
+        x0 = 36 + (idx % 2) * 482
+        y0 = 524 + (idx // 2) * 116
+        d.rectangle([x0, y0, x0 + 470, y0 + 108], fill=PAPER)
+        d.rectangle([x0, y0, x0 + 470, y0 + 108], outline=INK, width=2)
+        d.rectangle([x0, y0, x0 + 6, y0 + 108], fill=RED)
+        d.ellipse([x0 + 16, y0 + 12, x0 + 44, y0 + 40], fill=RED)
+        num = str(idx + 1)
+        f_disc = font(SANS_B, 16)
+        nw = d.textlength(num, font=f_disc)
+        d.text((x0 + 30 - round(nw / 2), y0 + 17), num, font=f_disc, fill=WHITE)
+        draw_tracked(d, (x0 + 54, y0 + 15), tag, f_tag2, RED, 1.0)
+        lines = fit_lines(d, head, f_card, 442, 2)
+        for i, line in enumerate(lines):
+            d.text((x0 + 16, y0 + 40 + i * 31), line, font=f_card, fill=INK)
 
-    # ===== footer ========================================================
-    fy = 972
-    d.rectangle([EDGE, fy, RIGHT_EDGE, fy + 2], fill=INK)
-    utc = "UTC 00  ·  06  ·  12  ·  18  ·  24   -   THE DAY MOVES WEST TO EAST"
-    d.text((EDGE, fy + 10), utc, font=text_b(16), fill=NAVY)
-    src = ("Sources: Reuters, AP, WSJ, FXStreet, S&P Global, SEDaily, "
-           "BBC, RAC, 3 Dec 2026. Artwork drawn in code; no photographs.")
-    d.text((EDGE, fy + 34), src, font=text_i(13), fill=STEEL)
+    # briefs
+    f_bhead = font(SANS_B, 18)
+    draw_tracked(d, (MARGIN, 876), "ALSO THURSDAY - IN BRIEF", f_bhead, RED, 2.0)
+    f_brief = font(SANS_B, 20)
+    for i, brief in enumerate(BRIEFS):
+        col = i % 2
+        row = i // 2
+        x0 = 36 + col * 482
+        y0 = 902 + row * 22
+        d.rectangle([x0, y0 + 4, x0 + 10, y0 + 14], fill=RED)
+        d.text((x0 + 20, y0), brief, font=f_brief, fill=INK)
 
-    img.save(OUT_PATH, optimize=True)
-    data = open(OUT_PATH, "rb").read()
-    print("wrote", OUT_PATH, len(data), "bytes",
-          "sha256", hashlib.sha256(data).hexdigest())
+    # footer
+    d.rectangle([MARGIN, 972, RIGHT, 974], fill=INK)
+    f_utc = font(SANS_B, 16)
+    d.text((MARGIN, 982), UTC_LINE, font=f_utc, fill=NAVY)
+    f_src = font(SANS_I, 13)
+    d.text((MARGIN, 1006), SOURCES_LINE, font=f_src, fill=SLATE)
+
+    save_png(OUT, img)
+    print("wrote", OUT, os.path.getsize(OUT), "bytes")
+
+
+# ------------------------------------------------------------- PNG output
+def _filtered_rows(arr):
+    """Yield (filter_type, bytes) per row, choosing the filter with the
+    lowest sum of absolute signed byte values (the libpng heuristic)."""
+    h, w, _ = arr.shape
+    prev = np.zeros((w * 3,), dtype=np.int32)
+    for y in range(h):
+        cur = arr[y].reshape(-1).astype(np.int32)
+        left = np.zeros_like(cur)
+        left[3:] = cur[:-3]
+        upleft = np.zeros_like(prev)
+        upleft[3:] = prev[:-3]
+        cand = {
+            0: cur,
+            1: cur - left,
+            2: cur - prev,
+            3: cur - ((left + prev) // 2),
+        }
+        p = left + prev - upleft
+        pa, pb, pc = np.abs(p - left), np.abs(p - prev), np.abs(p - upleft)
+        pred = np.where((pa <= pb) & (pa <= pc), left,
+                        np.where(pb <= pc, prev, upleft))
+        cand[4] = cur - pred
+        best_k, best_cost, best_bytes = 0, None, None
+        for k in range(5):
+            b = (cand[k] % 256).astype(np.uint8)
+            signed = b.astype(np.int16)
+            signed[signed > 127] -= 256
+            cost = int(np.abs(signed).sum())
+            if best_cost is None or cost < best_cost:
+                best_k, best_cost, best_bytes = k, cost, b.tobytes()
+        yield best_k, best_bytes
+        prev = cur
+
+
+def save_png(path, img):
+    """Write an RGB PNG: per-row adaptive filtering + zlib level 9,
+    IDAT split into 64 KiB chunks."""
+    import struct
+    import zlib
+
+    arr = np.asarray(img).astype(np.int32)
+    raw = bytearray()
+    for k, row in _filtered_rows(arr):
+        raw.append(k)
+        raw += row
+    # filtered data compresses best with the filtered-data strategy and a
+    # full-size deflate memory window (the libpng settings)
+    co = zlib.compressobj(9, zlib.DEFLATED, 15, 9, zlib.Z_FILTERED)
+    comp = co.compress(bytes(raw)) + co.flush()
+
+    def chunk(typ, payload):
+        c = struct.pack(">I", len(payload)) + typ + payload
+        return c + struct.pack(">I", zlib.crc32(typ + payload) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", img.size[0], img.size[1], 8, 2, 0, 0, 0)
+    out = bytearray(b"\x89PNG\r\n\x1a\n")
+    out += chunk(b"IHDR", ihdr)
+    for i in range(0, len(comp), 65536):
+        out += chunk(b"IDAT", comp[i:i + 65536])
+    out += chunk(b"IEND", b"")
+    with open(path, "wb") as fh:
+        fh.write(bytes(out))
 
 
 if __name__ == "__main__":
