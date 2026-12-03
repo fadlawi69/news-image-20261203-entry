@@ -6,7 +6,7 @@
 
 "THE WORLD IN ONE PICTURE" — the whole of Thursday 3 December 2026's world news summed up in a single 1024x1024 image: a thumbnail-first editorial front page (giant date masthead, one dominant drawn globe, headline-only story cards — no body text, so the page reads at ~300px), drawn programmatically (generate.py), with every story date-verified against at least two outlets. The entry program validates the PNG (signature, IHDR dimensions and the 1 MiB gate cap) and delivers its exact bytes to the output directory, byte-identical on every run.
 
-> **PREP STATUS — PLACEHOLDER RENDER.** The 3 December news day had not happened yet when this template was built, so every story on the current render is a clearly-marked PLACEHOLDER (see `SOURCES.md`). The final cycle replaces the placeholders with real, dual-source-verified 3 December stories, re-renders, and re-juries before any submission. Do not submit this render as a real entry.
+> **FILL STATUS — COMPLETE.** All 13 stories on the current render are real, dual-source-verified 3 December 2026 stories (see `SOURCES.md`): a UK electric-car record leads, six cards span Australia, China, Japan, South Korea, Myanmar and Asian markets, and six briefs complete the page. No placeholders remain.
 
 # News Image — 3 December 2026
 
@@ -25,12 +25,17 @@ build on any overflow, so the 29 November defect classes (text
 overflow, collisions, margin overrun, tofu glyphs) cannot slip
 through.
 
-**On the page (final-cycle stories to be filled in)**
+**On the page**
 
-- **Lead** — the day's biggest story, 58pt headline + drawn globe.
-- **Cards 1–6** — six further stories across regions and fields,
-  headline only.
-- **Also Thursday — in brief** — six one-line items.
+- **Lead** — UK electric cars take a record 34.3% share, 58pt
+  headline + drawn globe; chips read 13 verified stories /
+  7 regions covered.
+- **Cards 1–6** — Australia trade, China services PMI, Japan
+  services PMI, Hyundai's Ulsan EV plant, Myanmar strikes
+  investigation, Asian markets rally.
+- **Also Thursday — in brief** — gold, the Meng proof-of-life plea,
+  the Joe Louis pardon, Fed hike odds, yen talks, UK petrol's
+  record fall.
 - **Footer** — UTC timeline + sources note.
 
 Every final story must have happened, or been first reported, on
@@ -53,7 +58,7 @@ photographs, logos or clip art.
   ≤ 1024×1024) and copies it to the output directory as `entry.png`.
   It writes the same bytes on every run.
 - `SOURCES.md` — the reporting behind every story on the page
-  (placeholder table until the final cycle fills it in).
+  (full verified table, plus the candidates checked and dropped).
 - `LICENSE` — MIT.
 
 ## Run it

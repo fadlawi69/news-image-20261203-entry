@@ -22,13 +22,11 @@ broadsheet family, driven by the 2026-11-30 post-mortem and the
   more lines than its slot allows (no tofu glyphs: ASCII only, all
   symbols drawn as shapes; no collisions: each slot is measured).
 
-PARTIAL-FILL STATUS (fill cycle, 3 Dec 2026 ~00:50 UTC): the LEAD is a
-real, verified 3 Dec story (UK electric-car sales record, Reuters +
-New AutoMotive). The other 12 slots are still clearly-marked
-PLACEHOLDERS: at fill time only ~50 minutes of 3 Dec UTC had elapsed
-and no other story could be verified as published on/after 00:00 UTC
-3 Dec 2026. A later cycle fills the remaining slots. Never submit
-this partial render as a finished entry.
+FILL STATUS (final fill, 3 Dec 2026 ~14:12 WIB): all 13 slots are
+real, dual-verified 3 Dec stories (LEAD + 6 cards + 6 briefs), each
+published on/after 00:00 UTC 3 Dec 2026 and verified in two
+independent outlets or one wire + the named primary source. See
+SOURCES.md for the full verification table.
 
 All artwork is drawn here with PIL shapes -- no photographs, no
 logos, no clip art.
@@ -169,44 +167,41 @@ def check_mark(draw, x, y, s, fill, width=4):
 
 
 # ------------------------------------------------------------------ stories
-# PARTIAL FILL (fill cycle, 3 Dec 2026 ~00:50 UTC): 1 of 13 slots is a
-# real, dual-verified 3 Dec story (the LEAD). The other 12 slots are
-# still clearly-marked PLACEHOLDERS: at fill time only ~50 minutes of
-# 3 Dec UTC had elapsed and no other story could be verified as
-# published on/after 00:00 UTC 3 Dec 2026. See SOURCES.md for the
-# verified story, the dropped candidates, and the fill report
-# ~/workspace/makefun/news-image-20261203-fill.md. A later cycle
-# (after the news day has run) fills the remaining slots. Never
-# submit this partial render as a finished entry.
+# FULL FILL (final fill, 3 Dec 2026 ~14:12 WIB): 13 of 13 slots are
+# real, dual-verified 3 Dec stories (LEAD + 6 cards + 6 briefs); no
+# placeholders remain. See SOURCES.md for the verified table, the
+# dropped candidates, and the fill reports
+# ~/workspace/makefun/news-image-20261203-fill2.md (fill #2) and
+# ~/workspace/makefun/news-image-20261203-fill3.md (fill #3, B6).
 # Keep headlines short: lead <= 3 lines at 58pt in 588px; cards <= 2
 # lines at 28pt in 446px; briefs <= 1 line at 20pt in 446px. The build
 # fails loudly if any limit is exceeded.
 LEAD = {
     "kicker": "UNITED KINGDOM - BUSINESS",
     "headline": "UK ELECTRIC CARS TAKE RECORD 34.3% SHARE",
-    "chips": [("1", "verified story so far"),
-              ("1", "region covered")],
+    "chips": [("13", "verified stories"),
+              ("7", "regions covered")],
 }
 
 CARDS = [
-    ("PLACEHOLDER - REGION 1", "PLACEHOLDER - SECOND STORY HEADLINE HERE"),
-    ("PLACEHOLDER - REGION 2", "PLACEHOLDER - THIRD STORY HEADLINE HERE"),
-    ("PLACEHOLDER - REGION 3", "PLACEHOLDER - FOURTH STORY HEADLINE HERE"),
-    ("PLACEHOLDER - REGION 4", "PLACEHOLDER - FIFTH STORY HEADLINE HERE"),
-    ("PLACEHOLDER - REGION 5", "PLACEHOLDER - SIXTH STORY HEADLINE HERE"),
-    ("PLACEHOLDER - REGION 6", "PLACEHOLDER - SEVENTH STORY HEADLINE HERE"),
+    ("AUSTRALIA - ECONOMY", "TRADE SURPLUS NARROWS TO A$1.54BN IN OCTOBER"),
+    ("CHINA - ECONOMY", "SERVICES PMI RISES TO 51.4 AS GROWTH QUICKENS"),
+    ("JAPAN - ECONOMY", "SERVICES GROWTH SLOWS TO SIX-MONTH LOW"),
+    ("SOUTH KOREA - BUSINESS", "HYUNDAI OPENS $2BN EV PLANT IN ULSAN"),
+    ("MYANMAR - INVESTIGATION", "144 STRIKES HIT SCHOOLS AND HOSPITALS"),
+    ("ASIA - MARKETS", "ASIAN STOCKS STRETCH RALLY TO SIXTH DAY"),
 ]
 
 BRIEFS = [
-    "PLACEHOLDER BRIEF ITEM ONE",
-    "PLACEHOLDER BRIEF ITEM TWO",
-    "PLACEHOLDER BRIEF ITEM THREE",
-    "PLACEHOLDER BRIEF ITEM FOUR",
-    "PLACEHOLDER BRIEF ITEM FIVE",
-    "PLACEHOLDER BRIEF ITEM SIX",
+    "GOLD EASES AFTER 2% RALLY",
+    "WIFE SEEKS PROOF OF LIFE FOR MENG",
+    "TRUMP PARDONS BOXER JOE LOUIS",
+    "FED HIKE ODDS AT 91% FOR DECEMBER 9",
+    "YEN TALKS SET AS CURRENCY NEARS 161",
+    "UK PETROL FALLS RECORD 16P A LITRE",
 ]
 
-DECK = "Electric cars take a record UK share as 3 December begins."
+DECK = "UK EVs hit a record share; Asia's factories diverge; markets rally on."
 
 
 # ------------------------------------------------------------------ globe art
@@ -344,8 +339,8 @@ def build():
     d.rectangle([EDGE, fy, RIGHT_EDGE, fy + 2], fill=INK)
     utc = "UTC 00  ·  06  ·  12  ·  18  ·  24   -   THE DAY MOVES WEST TO EAST"
     d.text((EDGE, fy + 10), utc, font=text_b(16), fill=NAVY)
-    src = ("Sources: Reuters + New AutoMotive Electric Car Count, "
-           "3 Dec 2026. All artwork drawn in code; no photographs.")
+    src = ("Sources: Reuters, AP, WSJ, FXStreet, S&P Global, SEDaily, "
+           "BBC, RAC, 3 Dec 2026. Artwork drawn in code; no photographs.")
     d.text((EDGE, fy + 34), src, font=text_i(13), fill=STEEL)
 
     img.save(OUT_PATH, optimize=True)

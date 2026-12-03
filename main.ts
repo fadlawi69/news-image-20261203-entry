@@ -8,10 +8,9 @@
 // most 1 MiB) and copies it into the output directory as entry.png.
 // It runs offline and writes the same bytes on every run.
 //
-// PREP STATUS: this render still carries clearly-marked PLACEHOLDER
-// stories (see generate.py). The final cycle replaces them with real,
-// dual-source-verified 3 December stories and re-renders before any
-// submission. Do not submit the placeholder render.
+// FILL STATUS: the render now carries 13 real, dual-source-verified
+// 3 December stories (LEAD + 6 cards + 6 briefs; see generate.py and
+// SOURCES.md). No placeholders remain.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for
 // /output:   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
