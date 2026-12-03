@@ -22,12 +22,13 @@ broadsheet family, driven by the 2026-11-30 post-mortem and the
   more lines than its slot allows (no tofu glyphs: ASCII only, all
   symbols drawn as shapes; no collisions: each slot is measured).
 
-PLACEHOLDER STATUS: every story on this render is a clearly-marked
-PLACEHOLDER (kickers, tags and headlines all say PLACEHOLDER). The
-3 December news day has not happened yet at build time. The later
-cycle replaces the STORIES data below with real, dual-source-verified
-3 December stories, re-renders, and re-juries. Never submit this
-placeholder render as a real entry.
+PARTIAL-FILL STATUS (fill cycle, 3 Dec 2026 ~00:50 UTC): the LEAD is a
+real, verified 3 Dec story (UK electric-car sales record, Reuters +
+New AutoMotive). The other 12 slots are still clearly-marked
+PLACEHOLDERS: at fill time only ~50 minutes of 3 Dec UTC had elapsed
+and no other story could be verified as published on/after 00:00 UTC
+3 Dec 2026. A later cycle fills the remaining slots. Never submit
+this partial render as a finished entry.
 
 All artwork is drawn here with PIL shapes -- no photographs, no
 logos, no clip art.
@@ -168,16 +169,23 @@ def check_mark(draw, x, y, s, fill, width=4):
 
 
 # ------------------------------------------------------------------ stories
-# PLACEHOLDER DATA -- every entry is a template slot, NOT 3 Dec news.
-# The final cycle replaces these dicts with real verified stories and
-# updates SOURCES.md. Keep headlines short: lead <= 3 lines at 58pt
-# in 588px; cards <= 2 lines at 28pt in 446px; briefs <= 1 line at
-# 20pt in 446px. The build fails loudly if any limit is exceeded.
+# PARTIAL FILL (fill cycle, 3 Dec 2026 ~00:50 UTC): 1 of 13 slots is a
+# real, dual-verified 3 Dec story (the LEAD). The other 12 slots are
+# still clearly-marked PLACEHOLDERS: at fill time only ~50 minutes of
+# 3 Dec UTC had elapsed and no other story could be verified as
+# published on/after 00:00 UTC 3 Dec 2026. See SOURCES.md for the
+# verified story, the dropped candidates, and the fill report
+# ~/workspace/makefun/news-image-20261203-fill.md. A later cycle
+# (after the news day has run) fills the remaining slots. Never
+# submit this partial render as a finished entry.
+# Keep headlines short: lead <= 3 lines at 58pt in 588px; cards <= 2
+# lines at 28pt in 446px; briefs <= 1 line at 20pt in 446px. The build
+# fails loudly if any limit is exceeded.
 LEAD = {
-    "kicker": "PLACEHOLDER - LEAD STORY",
-    "headline": "PLACEHOLDER: THE DAY'S BIGGEST STORY GOES HERE",
-    "chips": [("13", "stories on this page"),
-              ("6", "regions covered")],
+    "kicker": "UNITED KINGDOM - BUSINESS",
+    "headline": "UK ELECTRIC CARS TAKE RECORD 34.3% SHARE",
+    "chips": [("1", "verified story so far"),
+              ("1", "region covered")],
 }
 
 CARDS = [
@@ -198,7 +206,7 @@ BRIEFS = [
     "PLACEHOLDER BRIEF ITEM SIX",
 ]
 
-DECK = "Placeholder deck: the day's three biggest topics go here."
+DECK = "Electric cars take a record UK share as 3 December begins."
 
 
 # ------------------------------------------------------------------ globe art
@@ -336,8 +344,8 @@ def build():
     d.rectangle([EDGE, fy, RIGHT_EDGE, fy + 2], fill=INK)
     utc = "UTC 00  ·  06  ·  12  ·  18  ·  24   -   THE DAY MOVES WEST TO EAST"
     d.text((EDGE, fy + 10), utc, font=text_b(16), fill=NAVY)
-    src = ("PLACEHOLDER SOURCES - replaced with verified outlets in the "
-           "final cycle. All artwork drawn in code; no photographs.")
+    src = ("Sources: Reuters + New AutoMotive Electric Car Count, "
+           "3 Dec 2026. All artwork drawn in code; no photographs.")
     d.text((EDGE, fy + 34), src, font=text_i(13), fill=STEEL)
 
     img.save(OUT_PATH, optimize=True)
